@@ -4,3 +4,4 @@ __pycache__/
 mnist.npz
 speech-model/
 .pytest_cache/
+models/*.bin

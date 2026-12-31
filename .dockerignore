@@ -1,8 +1,9 @@
 *
-!requirements.txt
+!requirements-local.txt
 !setup_voice.py
 !server.py
 !dialogue.py
 !digits.pt
 !static
 !static/*
+!drawing.py

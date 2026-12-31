@@ -1,6 +1,7 @@
 const $ = id => document.getElementById(id)
 const synth = window.speechSynthesis
 const session = crypto.randomUUID()
+const turns = []
 const sample = new Audio('sample.wav')
 let busy = false, recorder, stopTimer, analyzer, audioContext
 
@@ -61,7 +62,9 @@ async function send(message) {
   $('error').textContent = ''
   status('Checking order…')
   try {
-    const result = await request('chat', {session, message})
+    if (turns.length >= 100) throw Error('Session complete. Reset the demo to start again.')
+    const result = await request('chat', {session, message, history: turns})
+    turns.push(message)
     bubble(message, true)
     bubble(result.text)
     $('intent').textContent = result.intent[0].toUpperCase() + result.intent.slice(1)
@@ -114,14 +117,31 @@ function drawWave(levels) {
 }
 drawWave()
 
+// Convert browser-specific containers to bounded mono PCM for both backends.
+async function toWave(blob) {
+  const context = new OfflineAudioContext(1, 1, 16000)
+  const decoded = await context.decodeAudioData(await blob.arrayBuffer())
+  const samples = decoded.getChannelData(0)
+  const buffer = new ArrayBuffer(44+samples.length*2)
+  const view = new DataView(buffer)
+  const tag = (i,s) => [...s].forEach((c,j)=>view.setUint8(i+j,c.charCodeAt(0)))
+  const u32 = (i,n) => view.setUint32(i,n,true)
+  const u16 = (i,n) => view.setUint16(i,n,true)
+  tag(0,'RIFF'); u32(4,buffer.byteLength-8); tag(8,'WAVE'); tag(12,'fmt ')
+  u32(16,16); u16(20,1); u16(22,1); u32(24,16000); u32(28,32000)
+  u16(32,2); u16(34,16); tag(36,'data'); u32(40,samples.length*2)
+  samples.forEach((v,i)=>view.setInt16(44+i*2,Math.max(-1,Math.min(1,v))*32767,true))
+  return new Blob([buffer],{type:'audio/wav'})
+}
+
 async function transcribe(blob) {
   status('Transcribing…')
   try {
     const data = new FormData()
-    data.append('audio',blob,'input')
+    data.append('audio',await toWave(blob),'input.wav')
     const result = await request('transcribe',data)
     $('duration').textContent = result.duration + ' s'
-    $('duration').title = result.kept + ' s retained by VAD'
+    if (result.kept != null) $('duration').title = result.kept + ' s retained by VAD'
     $('latency').textContent = result.ms + ' ms'
     await send(result.text)
   } catch(error) {

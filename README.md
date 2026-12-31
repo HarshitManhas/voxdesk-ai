@@ -1,8 +1,14 @@
 # VoxDesk — a voice and handwriting demo
 
-VoxDesk lets a customer start an order inquiry by speaking, supply an order number by drawing digits, then change the delivery day by voice. It uses fictional orders 4821 and 7352. The two trained models run on your computer. No API key or GPU is needed.
+VoxDesk lets a customer start an order inquiry by speaking, supply an order number by drawing digits, then change the delivery day by voice. It uses fictional orders 4821 and 7352. In local mode both trained models run on your computer. In the hosted demo Vercel processes requests. No API key or GPU is needed.
 
-## First run
+## Vercel deployment
+
+The Vercel project uses the **Other** preset, the static directory and three Python functions in api/. The build downloads and verifies [Whisper tiny.en Q5_1](https://huggingface.co/ggerganov/whisper.cpp) and [Silero VAD](https://huggingface.co/ggml-org/whisper-vad) weights via prepare-models.mjs. The hosted app uses pywhispercpp for transcription. Audio is converted to mono 16 kHz PCM by the browser. The NumPy CNN uses the same exported weights as the local PyTorch model and scored 9,870/10,000 on the MNIST test set. After local retraining run python export_cnn.py to refresh models/digits.npz.
+
+The browser sends the current tab’s conversation with each chat request so a new function instance can continue the same demo. Reset clears it. Use fictional details only. The hosted version has a 100-turn limit and uses no database. Browser voices may use an external service.
+
+## First run locally
 
 Use Python 3.12, a recent Chrome or Edge browser and a working internet connection for setup. Extract the ZIP and open a terminal in the folder containing server.py. Create a virtual environment.
 
@@ -14,7 +20,7 @@ Activate it using `.venv\Scripts\activate.bat` in Windows Command Prompt or `sou
 
 Then install the remaining dependencies, download and verify Whisper (~75 MB), and start the local app.
 
-    python -m pip install -r requirements.txt
+    python -m pip install -r requirements-local.txt
     python setup_voice.py
     python -m uvicorn server:app --host 127.0.0.1 --port 8000
 
@@ -63,11 +69,11 @@ The included model got **9,870 of 10,000** test digits right (98.70%). In metric
 
 [MNIST archive](https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz) · [Whisper tiny.en weights](https://huggingface.co/Systran/faster-whisper-tiny.en) · [faster-whisper](https://github.com/SYSTRAN/faster-whisper) · [Silero VAD](https://github.com/snakers4/silero-vad)
 
-## Run the hosted demo
+## Local Docker option
 
-The Docker image installs CPU PyTorch and downloads the verified Whisper weights during the build. It runs as an unprivileged user and serves the UI and API together. Railway reads railway.toml and checks GET /health. Use one replica and HTTPS for microphone support. To run the same container locally, use:
+The Docker image installs CPU PyTorch and downloads the verified Whisper weights during the build. It runs as an unprivileged user and serves the UI and API together. GET /health checks model availability. Use one replica and HTTPS for microphone support. To run the same container locally, use:
 
     docker build -t voxdesk-ai .
     docker run --rm -p 127.0.0.1:8080:8080 voxdesk-ai
 
-Open http://localhost:8080. Hosted requests send audio and drawings to the app server. Use only sample data. The app keeps up to 1,000 mock sessions on ephemeral storage and serializes speech inference. It returns HTTP 429 if another recording is in progress. The public demo has no accounts, real customer records or courier integration.
+Open http://localhost:8080. Container requests send audio and drawings to the app server. Use only sample data. The app keeps up to 1,000 mock sessions on ephemeral storage and serializes speech inference. It returns HTTP 429 if another recording is in progress. The public demo has no accounts, real customer records or courier integration.
