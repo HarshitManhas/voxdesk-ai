@@ -1,0 +1,8 @@
+*
+!requirements.txt
+!setup_voice.py
+!server.py
+!dialogue.py
+!digits.pt
+!static
+!static/*

@@ -57,8 +57,17 @@ The included model got **9,870 of 10,000** test digits right (98.70%). In metric
 - **Why VAD and a pause detector?** The client uses a cheap volume threshold to end a turn. The server uses a learned speech detector to filter silence before Whisper. Background noise and very quiet voices can still confuse the threshold.
 - **How fast is it?** Session details show VAD and transcription time, excluding model loading, audio decoding, upload, dialogue and speech synthesis. A better end-to-end measurement is the interval from the last spoken word to the first audible reply.
 - **How would you evaluate ASR?** Collect consented examples across accents and noise conditions. Compute word error rate as substitutions plus insertions plus deletions divided by reference word count. Track exact order-number matches and task completion separately. The included sample is a smoke test.
-- **What are the limits?** English only, constrained intents, one drawn digit at a time and simple weekday labels. There is no authentication, real scheduling, call transfer or production abuse protection. Keep the server on localhost. Audio and drawings are processed without app-level archival. SQLite stores mock order state by random session ID. Reset starts a new session. Delete demo.sqlite3 while stopped to clear all local sessions.
+- **What are the limits?** English only, constrained intents, one drawn digit at a time and simple weekday labels. There is no authentication, real scheduling, call transfer or production abuse protection. Use localhost for development. Audio and drawings are processed without app-level archival. SQLite stores mock order state by random session ID. Reset starts a new session. Delete demo.sqlite3 while stopped to clear all local sessions.
 
 ## Sources
 
 [MNIST archive](https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz) · [Whisper tiny.en weights](https://huggingface.co/Systran/faster-whisper-tiny.en) · [faster-whisper](https://github.com/SYSTRAN/faster-whisper) · [Silero VAD](https://github.com/snakers4/silero-vad)
+
+## Run the hosted demo
+
+The Docker image installs CPU PyTorch and downloads the verified Whisper weights during the build. It runs as an unprivileged user and serves the UI and API together. Railway reads railway.toml and checks GET /health. Use one replica and HTTPS for microphone support. To run the same container locally, use:
+
+    docker build -t voxdesk-ai .
+    docker run --rm -p 127.0.0.1:8080:8080 voxdesk-ai
+
+Open http://localhost:8080. Hosted requests send audio and drawings to the app server. Use only sample data. The app keeps up to 1,000 mock sessions on ephemeral storage and serializes speech inference. It returns HTTP 429 if another recording is in progress. The public demo has no accounts, real customer records or courier integration.

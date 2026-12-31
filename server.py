@@ -10,7 +10,9 @@ from threading import Lock
 from time import perf_counter
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
+import av
 from fastapi.staticfiles import StaticFiles
 import numpy as np
 from PIL import Image
@@ -20,12 +22,32 @@ import torch
 from dialogue import new_state, respond
 
 ROOT = Path(__file__).resolve().parent
-DB = ROOT / "demo.sqlite3"
+DB = Path(os.getenv("VOX_DB", ROOT / "demo.sqlite3"))
 SPEECH = Path(os.getenv("VOX_MODEL", ROOT / "speech-model"))
 app = FastAPI(title="VoxDesk")
 torch.set_num_threads(2)
 cnn = torch.jit.load(str(ROOT / "digits.pt"), map_location="cpu").eval()
 voice_lock = Lock()
+
+
+@app.get("/health")
+def health():
+    if not (SPEECH / "model.bin").is_file():
+        raise HTTPException(503, "Missing speech model")
+    return {"status": "ok"}
+
+
+@app.middleware("http")
+async def limit_request(request: Request, call_next):
+    if request.method == "POST":
+        size = request.headers.get("content-length", "")
+        if not size.isdigit() or len(size) > 8 or int(size) > 2_100_000:
+            return JSONResponse({"detail": "Request too large or missing length."}, status_code=413)
+    response = await call_next(request)
+    response.headers["Permissions-Policy"] = "microphone=(self)"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; object-src 'none'"
+    return response
 
 
 class Turn(BaseModel):
@@ -43,6 +65,9 @@ def chat(turn: Turn):
         state = json.loads(row[0]) if row else new_state()
         result = respond(state, turn.message)
         db.execute("INSERT OR REPLACE INTO sessions VALUES (?,?)", (key, json.dumps(state)))
+        # Keep only the latest demo sessions on the single, disposable instance.
+        db.execute("DELETE FROM sessions WHERE rowid <= (SELECT rowid FROM sessions "
+                   "ORDER BY rowid DESC LIMIT 1 OFFSET 1000)")
     return result
 
 
@@ -85,6 +110,40 @@ def recognizer():
     return WhisperModel(str(SPEECH), device="cpu", compute_type="int8", cpu_threads=2)
 
 
+def decode_clip(raw):
+    # Limit decoded data as well as upload size. Only accept browser audio
+    # containers, never playlists or references to external media.
+    if raw.startswith(b"RIFF") and raw[8:12] == b"WAVE":
+        fmt = "wav"
+    elif raw.startswith(bytes.fromhex("1a45dfa3")):
+        fmt = "matroska"
+    elif raw[4:8] == b"ftyp":
+        fmt = "mov"
+    elif raw.startswith(b"OggS"):
+        fmt = "ogg"
+    else:
+        raise HTTPException(422, "Unsupported audio format.")
+    output = []
+    length = 0
+    converter = av.AudioResampler(format="flt", layout="mono", rate=16000)
+    try:
+        with av.open(io.BytesIO(raw), format=fmt, options={"protocol_whitelist": "pipe"}) as source:
+            for frame in source.decode(audio=0):
+                frame.pts = None
+                for part in converter.resample(frame):
+                    length += part.samples
+                    if length > 320000:
+                        raise HTTPException(422, "Record at most 20 seconds.")
+                    output.append(part.to_ndarray().ravel())
+            if output:
+                output.extend(part.to_ndarray().ravel() for part in converter.resample(None))
+    except (av.FFmpegError, ValueError, IndexError, OverflowError) as exc:
+        raise HTTPException(422, "Couldn’t decode audio. Try another recording.") from exc
+    if length < 1600:
+        raise HTTPException(422, "Record at least 0.1 seconds.")
+    return np.concatenate(output)
+
+
 @app.post("/api/transcribe")
 def transcribe(audio: UploadFile):
     if not (SPEECH / "model.bin").exists():
@@ -92,14 +151,10 @@ def transcribe(audio: UploadFile):
     raw = audio.file.read(2_000_001)
     if len(raw) > 2_000_000:
         raise HTTPException(413, "Recording too large. Try a shorter phrase.")
-    from faster_whisper.audio import decode_audio
+    if not voice_lock.acquire(blocking=False):
+        raise HTTPException(429, "Another recording is processing. Try again in a moment.")
     try:
-        samples = decode_audio(io.BytesIO(raw), sampling_rate=16000)
-    except Exception as exc:
-        raise HTTPException(422, "Couldn’t decode audio. Try another recording.") from exc
-    if not 1600 <= len(samples) <= 16000*20:
-        raise HTTPException(422, "Record between 0.1 and 20 seconds.")
-    with voice_lock:
+        samples = decode_clip(raw)
         model = recognizer()
         start = perf_counter()
         segments, info = model.transcribe(
@@ -108,6 +163,8 @@ def transcribe(audio: UploadFile):
         )
         transcript = " ".join(s.text.strip() for s in segments).strip()
         elapsed = round((perf_counter()-start)*1000)
+    finally:
+        voice_lock.release()
     if not transcript:
         raise HTTPException(422, "No speech detected. Please try again.")
     return {"text": transcript, "duration": round(info.duration, 2),
