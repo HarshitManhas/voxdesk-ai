@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+*.sqlite3*
+mnist.npz
+speech-model/
+.pytest_cache/

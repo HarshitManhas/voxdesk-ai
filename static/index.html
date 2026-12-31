@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoxDesk · Delivery assistant</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="ui.js"></script>
+</head>
+<body>
+<header><nav>
+<div class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i></span>VoxDesk</div>
+<div class="tools"><label><input type="checkbox" id="voice" checked> Spoken replies</label>
+<button id="reset"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M4 9a9 9 0 1 1 0 7"/></svg>Reset demo</button></div>
+</nav></header>
+<main>
+<div class="title"><div><h1>Delivery assistant</h1>
+<p>Track an order or change its delivery day by voice, text or handwriting.</p></div>
+<div class="orders">Demo orders <button data-id="4821">#4821</button><button data-id="7352">#7352</button></div></div>
+<div class="grid">
+<section class="maincard">
+<div class="sound">
+<div class="row tag"><span><b class="dot"></b> <span id="state">Ready to listen</span></span><span>Whisper · EN</span></div>
+<canvas id="wave" width="1260" height="180" aria-hidden="true"></canvas>
+<div class="controls">
+<button id="mic"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg><span id="micLabel">Start speaking</span></button>
+<button id="sample"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></svg>Try sample</button>
+</div>
+</div>
+<div class="conversation">
+<div class="row"><h2>Conversation</h2><span class="badge" id="step">Ready</span></div>
+<div id="chat" role="log" aria-live="polite"></div>
+<div id="suggestions"><button>Track my order</button><button>Reschedule delivery</button></div>
+<div id="error" role="alert"></div>
+<form><input id="msg" placeholder="Type a message…" aria-label="Message" maxlength="600" required autocomplete="off">
+<button class="dark" id="send" aria-label="Send message"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>
+</div>
+</section>
+<div class="side">
+<section>
+<div class="row"><h2>Handwritten ID</h2><span class="badge">Digit CNN</span></div>
+<p>Draw one digit at a time. Check each prediction before adding it.</p>
+<div class="row drawing">
+<div class="pad"><canvas id="pad" width="144" height="144" aria-label="Draw a digit"></canvas></div>
+<div class="prediction"><small>Prediction</small><strong id="guess">–</strong><small id="score">Waiting for ink</small><button id="add" disabled>Add digit</button></div>
+</div>
+<div class="row"><button id="clearPad" class="link">Clear drawing</button><span id="inkError" role="alert"></span></div>
+<div class="row entry"><div id="code" aria-live="polite"></div><button id="undo" aria-label="Remove last digit" title="Undo"><svg viewBox="0 0 24 24"><path d="M9 5H22V19H9L2 12ZM12 9l6 6m0-6-6 6"/></svg></button><button id="submitID" class="dark">Send ID</button></div>
+</section>
+<section class="insights">
+<h2>Session details</h2>
+<dl><dt>Last action</dt><dd id="intent">—</dd>
+<dt>Order number</dt><dd id="order">—</dd>
+<dt>Last voice input</dt><dd id="duration">—</dd>
+<dt>VAD + transcription</dt><dd id="latency">—</dd></dl>
+</section>
+</div>
+</div>
+<footer>Fictional orders only · Audio is transcribed on the server. Spoken replies use your browser’s voice service.</footer>
+</main></body></html>
